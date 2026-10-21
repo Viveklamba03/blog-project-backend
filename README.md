@@ -1,1 +1,28 @@
-blog-backend
+# SportsBud content API
+
+Express, MongoDB, and Mongoose API for the SportsBud Next.js blog. Public endpoints provide published articles and category archives. All article and taxonomy management endpoints require a bearer token and should be called through the frontend's server-side admin proxy.
+
+## Local development
+
+1. Copy `.env.example` to `.env`.
+2. Set `MONGO_URI` and a strong `ADMIN_API_TOKEN`.
+3. Use the same `ADMIN_API_TOKEN` in the frontend environment. Set `ADMIN_PASSWORD` and `ADMIN_SESSION_SECRET` in the frontend only.
+4. Start the API with `npm install` and `npm run dev`.
+5. Start the frontend with `npm run dev`.
+
+The API creates the initial top-level categories on startup. You can add further categories and subcategories in `/admin`.
+
+## API
+
+- `GET /api/blogs?page=1&limit=10&category=<slug>&subcategory=<slug>` — published article feed.
+- `GET /api/blogs/:slug` — published article.
+- `GET /api/categories` — public category tree.
+- `GET /api/blogs/admin` and `GET /api/blogs/admin/:id` — authenticated editorial list/detail.
+- `POST /api/blogs`, `PUT /api/blogs/:id`, `DELETE /api/blogs/:id` — authenticated article CRUD.
+- `POST /api/categories/admin`, `PUT /api/categories/admin/:id`, `DELETE /api/categories/admin/:id` — authenticated taxonomy CRUD.
+
+Authenticated routes require `Authorization: Bearer <ADMIN_API_TOKEN>`. The browser never receives this API token; the Next.js server verifies an HTTP-only admin session and adds the token when proxying requests.
+
+Articles support draft/published status, category/subcategory, tags, author, cover image and alt text, SEO title and description, and a no-index option. Rich-text HTML content is sanitized before persistence; Quill images should use hosted HTTP(S) URLs rather than embedded file data. The frontend generates each article's canonical URL from the configured site origin and title-based slug, so title edits update the canonical automatically. Category records include descriptions and search metadata. Public category URLs use `/category/:categorySlug/:subcategorySlug?`.
+
+Category deletion is refused while articles or child subcategories still reference it. Slugs are generated from names and category renames update associated article taxonomy values.

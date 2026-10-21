@@ -11,6 +11,7 @@ const blogSchema = new mongoose.Schema(
     },
     slug: {
       type: String,
+      required: true,
       unique: true,
     },
     excerpt: {
@@ -22,11 +23,10 @@ const blogSchema = new mongoose.Schema(
       type: String,
       required: [true, "Content is required"],
     },
-    category: {
-      type: String,
-      enum: ["Match Analysis", "News", "Player Spotlight", "Series Preview", "Opinion"],
-      default: "News",
-    },
+    category: { type: String, trim: true, required: true, default: "News" },
+    categorySlug: { type: String, trim: true, lowercase: true, index: true },
+    subcategory: { type: String, trim: true, default: "" },
+    subcategorySlug: { type: String, trim: true, lowercase: true, default: "" },
     tags: [{ type: String, trim: true }],
     author: {
       type: String,
@@ -37,6 +37,10 @@ const blogSchema = new mongoose.Schema(
       type: String,
       default: "",
     },
+    coverImageAlt: { type: String, trim: true, maxlength: 250, default: "" },
+    seoTitle: { type: String, trim: true, maxlength: 70, default: "" },
+    seoDescription: { type: String, trim: true, maxlength: 160, default: "" },
+    noIndex: { type: Boolean, default: false },
     published: {
       type: Boolean,
       default: true,
@@ -49,12 +53,25 @@ const blogSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// Auto-generate slug from title before saving
-blogSchema.pre("save", function (next) {
-  if (this.isModified("title")) {
-    this.slug = slugify(this.title, { lower: true, strict: true });
+// Keep every saved article slug derived from its title and unique across articles.
+blogSchema.pre("validate", async function () {
+  const baseSlug = slugify(this.title || "", { lower: true, strict: true }) || "article";
+  let candidate = baseSlug;
+  let suffix = 2;
+
+  while (await this.constructor.exists({ slug: candidate, _id: { $ne: this._id } })) {
+    candidate = `${baseSlug}-${suffix}`;
+    suffix += 1;
   }
-  next();
+
+  this.slug = candidate;
+
+  if (this.isModified("category") && !this.categorySlug) {
+    this.categorySlug = slugify(this.category, { lower: true, strict: true });
+  }
+  if (this.isModified("subcategory") && this.subcategory && !this.subcategorySlug) {
+    this.subcategorySlug = slugify(this.subcategory, { lower: true, strict: true });
+  }
 });
 
 module.exports = mongoose.model("Blog", blogSchema);
