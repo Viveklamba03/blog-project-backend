@@ -17,11 +17,15 @@ The API creates the initial top-level categories on startup. You can add further
 - `GET /api/blogs?page=1&limit=10&category=<slug>&subcategory=<slug>` — published article feed.
 - `GET /api/blogs/:slug` — published article.
 - `GET /api/categories` — public category tree.
+- `POST /api/contacts` — submit a contact form with `name`, `email`, and `message`; `phone` and `subject` are optional.
+- `GET /api/contacts/admin?page=1&limit=20` — authenticated, newest-first contact submissions (maximum 100 per page).
 - `GET /api/blogs/admin` and `GET /api/blogs/admin/:id` — authenticated editorial list/detail.
 - `POST /api/blogs`, `PUT /api/blogs/:id`, `DELETE /api/blogs/:id` — authenticated article CRUD.
 - `POST /api/categories/admin`, `PUT /api/categories/admin/:id`, `DELETE /api/categories/admin/:id` — authenticated taxonomy CRUD.
 
 Authenticated routes require `Authorization: Bearer <ADMIN_API_TOKEN>`. The browser never receives this API token; the Next.js server verifies an HTTP-only admin session and adds the token when proxying requests.
+
+Contact submissions start with `new` status. The admin listing returns pagination metadata (`total`, `page`, `limit`, and `totalPages`) with the submissions in `data`.
 
 Articles support draft/published status, category/subcategory, tags, author, cover image and alt text, SEO title and description, and a no-index option. Rich-text HTML content is sanitized before persistence; Quill images should use hosted HTTP(S) URLs rather than embedded file data. The frontend generates each article's canonical URL from the configured site origin and title-based slug, so title edits update the canonical automatically. Category records include descriptions and search metadata. Public category URLs use `/category/:categorySlug/:subcategorySlug?`.
 

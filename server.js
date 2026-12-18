@@ -5,6 +5,7 @@ require("dotenv").config();
 
 const blogRoutes = require("./routes/blogRoutes");
 const categoryRoutes = require("./routes/categoryRoutes");
+const contactRoutes = require("./routes/contactRoutes");
 const Category = require("./models/Category");
 const slugify = require("slugify");
 
@@ -35,6 +36,7 @@ app.use(express.json());
 // Routes
 app.use("/api/blogs", blogRoutes);
 app.use("/api/categories", categoryRoutes);
+app.use("/api/contacts", contactRoutes);
 
 // Health check
 app.get("/", (req, res) => {
