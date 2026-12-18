@@ -5,7 +5,7 @@ Express, MongoDB, and Mongoose API for the SportsBud Next.js blog. Public endpoi
 ## Local development
 
 1. Copy `.env.example` to `.env`.
-2. Set `MONGO_URI` and a strong `ADMIN_API_TOKEN`.
+2. Set `MONGO_URI`, `FRONTEND_URL` to the frontend origin, and a strong `ADMIN_API_TOKEN`. The production origin `https://sportsjira.com` is already allowed.
 3. Use the same `ADMIN_API_TOKEN` in the frontend environment. Set `ADMIN_PASSWORD` and `ADMIN_SESSION_SECRET` in the frontend only.
 4. Start the API with `npm install` and `npm run dev`.
 5. Start the frontend with `npm run dev`.
