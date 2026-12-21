@@ -15,14 +15,13 @@ const allowedOrigins = [
   "http://localhost:3000",
   "http://127.0.0.1:3000",
   "https://sportsjira.com",
-  process.env.FRONTEND_URL,
-].filter(Boolean);
+];
 
 // Middleware
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes(origin)) {
+      if (!origin || allowedOrigins.includes(origin) || origin === app.locals.frontendUrl) {
         callback(null, true);
         return;
       }
@@ -44,37 +43,51 @@ app.get("/", (req, res) => {
   res.json({ message: "Cricket Chronicles API is running 🏏" });
 });
 
-const startServer = async () => {
-  try {
-    await mongoose.connect(process.env.MONGO_URI);
-    console.log("✅ MongoDB connected");
+let initialization;
+const initialize = async (runtimeEnv = process.env) => {
+  app.locals.frontendUrl = runtimeEnv.FRONTEND_URL || process.env.FRONTEND_URL;
+  app.locals.adminApiToken = runtimeEnv.ADMIN_API_TOKEN || process.env.ADMIN_API_TOKEN;
 
-    const defaultCategories = [
-      "Match Analysis",
-      "News",
-      "Player Spotlight",
-      "Series Preview",
-      "Opinion",
-    ];
-    await Promise.all(
-      defaultCategories.map((name) =>
-        Category.updateOne(
-          { slug: slugify(name, { lower: true, strict: true }) },
-          { $setOnInsert: { name, slug: slugify(name, { lower: true, strict: true }) } },
-          { upsert: true }
+  if (!initialization) {
+    const mongoUri = runtimeEnv.MONGO_URI || process.env.MONGO_URI;
+    if (!mongoUri) throw new Error("MONGO_URI is not configured.");
+
+    initialization = (async () => {
+      await mongoose.connect(mongoUri);
+      console.log("✅ MongoDB connected");
+
+      const defaultCategories = [
+        "Match Analysis",
+        "News",
+        "Player Spotlight",
+        "Series Preview",
+        "Opinion",
+      ];
+      await Promise.all(
+        defaultCategories.map((name) =>
+          Category.updateOne(
+            { slug: slugify(name, { lower: true, strict: true }) },
+            { $setOnInsert: { name, slug: slugify(name, { lower: true, strict: true }) } },
+            { upsert: true }
+          )
         )
-      )
-    );
-
-    if (process.env.VERCEL !== "1") {
-      app.listen(PORT, () => console.log(`🚀 Server running on port ${PORT}`));
-    }
-  } catch (err) {
-    console.error("❌ MongoDB connection error:", err.message);
-    process.exit(1);
+      );
+    })().catch((error) => {
+      initialization = undefined;
+      throw error;
+    });
   }
+
+  return initialization;
 };
 
-startServer();
+if (require.main === module) {
+  initialize()
+    .then(() => app.listen(PORT, () => console.log(`🚀 Server running on port ${PORT}`)))
+    .catch((error) => {
+      console.error("❌ MongoDB connection error:", error.message);
+      process.exit(1);
+    });
+}
 
-module.exports = app;
+module.exports = { app, initialize };

@@ -1,7 +1,7 @@
 const crypto = require("crypto");
 
 module.exports = function requireAdmin(req, res, next) {
-  const configuredToken = process.env.ADMIN_API_TOKEN;
+  const configuredToken = req.app.locals.adminApiToken || process.env.ADMIN_API_TOKEN;
   const suppliedToken = req.get("authorization")?.replace(/^Bearer\s+/i, "");
 
   if (!configuredToken) {

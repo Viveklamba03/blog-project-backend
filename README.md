@@ -30,3 +30,17 @@ Contact submissions start with `new` status. The admin listing returns paginatio
 Articles support draft/published status, category/subcategory, tags, author, cover image and alt text, SEO title and description, and a no-index option. Rich-text HTML content is sanitized before persistence; Quill images should use hosted HTTP(S) URLs rather than embedded file data. The frontend generates each article's canonical URL from the configured site origin and title-based slug, so title edits update the canonical automatically. Category records include descriptions and search metadata. Public category URLs use `/category/:categorySlug/:subcategorySlug?`.
 
 Category deletion is refused while articles or child subcategories still reference it. Slugs are generated from names and category renames update associated article taxonomy values.
+
+## Cloudflare Workers test deployment
+
+This branch includes a Workers entry point and Wrangler configuration. In Cloudflare, connect this repository on the `cloudflare-test` branch as a separate Worker named `blog-project-backend-cloudflare-test`.
+
+Use `/` as the root directory, leave the build command empty, and set the Preview command to `npx wrangler preview`. Wrangler bundles `worker.mjs` directly; there is no separate compile step.
+
+Set these runtime values in the Worker settings:
+
+- `MONGO_URI` (secret): MongoDB connection string. Use a test database for this branch.
+- `ADMIN_API_TOKEN` (secret): same token configured in the frontend's `ADMIN_API_TOKEN`.
+- `FRONTEND_URL` (variable): the Cloudflare frontend preview origin, such as `https://cloudflare-test-blog-project-cloudflare-test.<subdomain>.workers.dev`.
+
+For local Workers preview, run `npm run preview` after setting local runtime values. MongoDB Atlas must allow connections from Cloudflare Workers; see Cloudflare's MongoDB integration guide for connection requirements.
