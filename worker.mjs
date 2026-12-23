@@ -11,7 +11,7 @@ export default {
   async fetch(request, env, context) {
     try {
       await initialize(env);
-      return handleRequest(request, env, context);
+      return handleRequest.fetch(request, env, context);
     } catch (error) {
       console.error("Backend initialization failed:", error.message);
       return Response.json(
