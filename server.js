@@ -43,45 +43,53 @@ app.get("/", (req, res) => {
   res.json({ message: "Cricket Chronicles API is running 🏏" });
 });
 
-let initialization;
+let defaultCategoriesInitialized = false;
 const initialize = async (runtimeEnv = process.env) => {
   app.locals.frontendUrl = runtimeEnv.FRONTEND_URL || process.env.FRONTEND_URL;
   app.locals.adminApiToken = runtimeEnv.ADMIN_API_TOKEN || process.env.ADMIN_API_TOKEN;
 
-  if (!initialization) {
-    const mongoUri = runtimeEnv.MONGO_URI || process.env.MONGO_URI;
-    if (!mongoUri) throw new Error("MONGO_URI is not configured.");
+  const mongoUri = runtimeEnv.MONGO_URI || process.env.MONGO_URI;
+  if (!mongoUri) throw new Error("MONGO_URI is not configured.");
 
-    initialization = (async () => {
+  const connectionState = mongoose.connection.readyState;
+  if (connectionState !== 1) {
+    if (connectionState === 0) {
       await mongoose.connect(mongoUri, {
         serverSelectionTimeoutMS: 10_000,
         connectTimeoutMS: 10_000,
+        maxPoolSize: 5,
+        minPoolSize: 0,
       });
-      console.log("✅ MongoDB connected");
+    } else if (connectionState === 2) {
+      await mongoose.connection.asPromise();
+    } else {
+      throw new Error("MongoDB connection is currently closing.");
+    }
 
-      const defaultCategories = [
-        "Match Analysis",
-        "News",
-        "Player Spotlight",
-        "Series Preview",
-        "Opinion",
-      ];
-      await Promise.all(
-        defaultCategories.map((name) =>
-          Category.updateOne(
-            { slug: slugify(name, { lower: true, strict: true }) },
-            { $setOnInsert: { name, slug: slugify(name, { lower: true, strict: true }) } },
-            { upsert: true }
-          )
-        )
-      );
-    })().catch((error) => {
-      initialization = undefined;
-      throw error;
-    });
+    console.log("✅ MongoDB connected");
   }
 
-  return initialization;
+  if (!defaultCategoriesInitialized) {
+    const defaultCategories = [
+      "Match Analysis",
+      "News",
+      "Player Spotlight",
+      "Series Preview",
+      "Opinion",
+    ];
+    await Promise.all(
+      defaultCategories.map((name) =>
+        Category.updateOne(
+          { slug: slugify(name, { lower: true, strict: true }) },
+          { $setOnInsert: { name, slug: slugify(name, { lower: true, strict: true }) } },
+          { upsert: true }
+        )
+      )
+    );
+    defaultCategoriesInitialized = true;
+  }
+
+  return true;
 };
 
 if (require.main === module) {
