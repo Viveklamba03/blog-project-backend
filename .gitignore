@@ -22,6 +22,9 @@ coverage/
 *.pid.lock
 *.seed
 
+# Wrangler local dev state
+.wrangler/
+
 # Local package manager cache
 .npm/
 

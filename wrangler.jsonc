@@ -7,6 +7,20 @@
   "vars": {
     "FRONTEND_URL": "https://sportsjira.com"
   },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "MONGO_DATABASE",
+        "class_name": "MongoDatabase"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["MongoDatabase"]
+    }
+  ],
   "observability": {
     "logs": {
       "enabled": true,
