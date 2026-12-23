@@ -9,11 +9,14 @@ const handleRequest = httpServerHandler({ port });
 
 export default {
   async fetch(request, env, context) {
+    if (new URL(request.url).pathname === "/") {
+      return handleRequest.fetch(request, env, context);
+    }
+
     const initialization = initialize(env).catch((error) => {
       console.error("Backend initialization failed:", error.message);
       throw error;
     });
-    context.waitUntil(initialization.catch(() => {}));
 
     try {
       await initialization;

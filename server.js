@@ -1,8 +1,5 @@
 const express = require("express");
-const mongooseModule = require("mongoose/index.js");
-const mongoose = mongooseModule.default?.connect
-  ? mongooseModule.default
-  : mongooseModule.mongoose || mongooseModule;
+const mongoose = require("mongoose");
 const cors = require("cors");
 require("dotenv").config();
 
@@ -56,7 +53,10 @@ const initialize = async (runtimeEnv = process.env) => {
     if (!mongoUri) throw new Error("MONGO_URI is not configured.");
 
     initialization = (async () => {
-      await mongoose.connect(mongoUri);
+      await mongoose.connect(mongoUri, {
+        serverSelectionTimeoutMS: 10_000,
+        connectTimeoutMS: 10_000,
+      });
       console.log("✅ MongoDB connected");
 
       const defaultCategories = [

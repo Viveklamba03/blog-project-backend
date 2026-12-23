@@ -1,7 +1,4 @@
-const mongooseModule = require("mongoose/index.js");
-const mongoose = mongooseModule.default?.connect
-  ? mongooseModule.default
-  : mongooseModule.mongoose || mongooseModule;
+const mongoose = require("mongoose");
 
 const contactSchema = new mongoose.Schema(
   {
