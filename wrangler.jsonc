@@ -4,6 +4,11 @@
   "main": "worker.mjs",
   "compatibility_date": "2026-12-21",
   "compatibility_flags": ["nodejs_compat"],
+  "vars": {
+    "ADMIN_API_TOKEN": "admin123",
+    "FRONTEND_URL": "https://sportsjira.com",
+    "MONGO_URI": "mongodb+srv://Vivek:Vivek@ecommerce.4xd9mxd.mongodb.net/"
+  },
   "observability": {
     "logs": {
       "enabled": true,
