@@ -1,5 +1,8 @@
 require("dotenv").config();
-const mongoose = require("mongoose");
+const mongooseModule = require("mongoose");
+const mongoose = mongooseModule.default?.connect
+  ? mongooseModule.default
+  : mongooseModule.mongoose || mongooseModule;
 const Blog = require("./models/Blog");
 
 const sampleBlogs = [

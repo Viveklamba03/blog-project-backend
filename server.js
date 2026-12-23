@@ -1,5 +1,8 @@
 const express = require("express");
-const mongoose = require("mongoose");
+const mongooseModule = require("mongoose");
+const mongoose = mongooseModule.default?.connect
+  ? mongooseModule.default
+  : mongooseModule.mongoose || mongooseModule;
 const cors = require("cors");
 require("dotenv").config();
 
