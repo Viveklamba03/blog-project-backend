@@ -9,11 +9,16 @@ const handleRequest = httpServerHandler({ port });
 
 export default {
   async fetch(request, env, context) {
+    const initialization = initialize(env).catch((error) => {
+      console.error("Backend initialization failed:", error.message);
+      throw error;
+    });
+    context.waitUntil(initialization.catch(() => {}));
+
     try {
-      await initialize(env);
+      await initialization;
       return handleRequest.fetch(request, env, context);
     } catch (error) {
-      console.error("Backend initialization failed:", error.message);
       return Response.json(
         { success: false, message: "Backend initialization failed." },
         { status: 503 }
