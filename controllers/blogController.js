@@ -1,5 +1,7 @@
 const Blog = require("../models/Blog");
 const Category = require("../models/Category");
+const BlogView = require("../models/BlogView");
+const crypto = require("crypto");
 const slugify = require("slugify");
 const { sanitizeArticleHtml } = require("../lib/articleContent");
 
@@ -56,30 +58,92 @@ async function applyTaxonomy(blog, body) {
   }
 }
 
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// Roughly 200 words per minute; HTML tags add a little noise but keep the estimate close.
+const WORDS_PER_MINUTE = 200;
+
+function estimateReadingTime(content) {
+  const text = String(content || "").replace(/<[^>]*>/g, " ").trim();
+  const words = text ? text.split(/\s+/).length : 0;
+  return Math.max(1, Math.ceil(words / WORDS_PER_MINUTE));
+}
+
+const readingTimeExpression = {
+  $max: [
+    1,
+    {
+      $ceil: {
+        $divide: [
+          { $size: { $split: [{ $trim: { input: { $ifNull: ["$content", ""] } } }, " "] } },
+          WORDS_PER_MINUTE,
+        ],
+      },
+    },
+  ],
+};
+
+const listFields = {
+  title: 1,
+  slug: 1,
+  excerpt: 1,
+  category: 1,
+  categorySlug: 1,
+  subcategory: 1,
+  subcategorySlug: 1,
+  tags: 1,
+  author: 1,
+  coverImage: 1,
+  coverImageAlt: 1,
+  seoTitle: 1,
+  seoDescription: 1,
+  noIndex: 1,
+  views: 1,
+  createdAt: 1,
+  updatedAt: 1,
+  readingTime: 1,
+};
+
+// GET /api/blogs
+// Query: page, limit, category, subcategory, q (search), sort ("latest" | "popular")
 const getAllBlogs = async (req, res) => {
   try {
     const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
     const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 10));
-    const filter = { published: true };
     const { category, subcategory } = req.query;
+    const q = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
+    const sort = req.query.sort === "popular" ? { views: -1, createdAt: -1 } : { createdAt: -1 };
 
-    if (category) {
-      const categoryName = category.replace(/-/g, " ").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      filter.$or = [
-        { categorySlug: category },
-        { category: { $regex: `^${categoryName}$`, $options: "i" } },
-      ];
+    const conditions = [{ published: true }];
+    if (typeof category === "string" && category) {
+      const categoryName = escapeRegex(category.replace(/-/g, " "));
+      conditions.push({
+        $or: [
+          { categorySlug: category.toLowerCase() },
+          { category: { $regex: `^${categoryName}$`, $options: "i" } },
+        ],
+      });
     }
-    if (subcategory) {
-      filter.subcategorySlug = subcategory;
+    if (typeof subcategory === "string" && subcategory) {
+      conditions.push({ subcategorySlug: subcategory.toLowerCase() });
     }
+    if (q) {
+      const pattern = { $regex: escapeRegex(q), $options: "i" };
+      conditions.push({ $or: [{ title: pattern }, { excerpt: pattern }, { tags: pattern }] });
+    }
+    const filter = conditions.length === 1 ? conditions[0] : { $and: conditions };
 
-    const total = await Blog.countDocuments(filter);
-    const blogs = await Blog.find(filter)
-      .select("title slug excerpt category categorySlug subcategory subcategorySlug tags author coverImage coverImageAlt seoTitle seoDescription canonicalUrl noIndex views createdAt updatedAt")
-      .sort({ createdAt: -1 })
-      .skip((page - 1) * limit)
-      .limit(limit);
+    const [total, blogs] = await Promise.all([
+      Blog.countDocuments(filter),
+      Blog.aggregate([
+        { $match: filter },
+        { $sort: sort },
+        { $skip: (page - 1) * limit },
+        { $limit: limit },
+        { $addFields: { readingTime: readingTimeExpression } },
+        { $project: listFields },
+      ]),
+    ]);
 
     res.json({ success: true, total, page, totalPages: Math.ceil(total / limit), data: blogs });
   } catch (err) {
@@ -113,15 +177,53 @@ const getBlogByIdForAdmin = async (req, res) => {
 
 const getBlogBySlug = async (req, res) => {
   try {
-    const blog = await Blog.findOneAndUpdate(
-      { slug: req.params.slug, published: true },
-      { $inc: { views: 1 } },
-      { new: true }
-    );
+    // Reading an article no longer counts a view: server renders, crawlers and
+    // link previews all hit this route. Views are recorded by POST /:slug/view.
+    const blog = await Blog.findOne({ slug: req.params.slug, published: true });
     if (!blog) return res.status(404).json({ success: false, message: "Blog not found" });
-    res.json({ success: true, data: blog });
+    res.json({
+      success: true,
+      data: { ...blog.toObject(), readingTime: estimateReadingTime(blog.content) },
+    });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+const BOT_PATTERN =
+  /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|telegram|discord|slack|embedly|headless|lighthouse|pingdom|uptime|monitor|curl|wget|python-requests|axios|node-fetch|go-http-client|java\//i;
+
+function visitorFingerprint(req) {
+  const ip = req.get("cf-connecting-ip") || req.get("x-forwarded-for")?.split(",")[0].trim() || req.ip || "";
+  const userAgent = req.get("user-agent") || "";
+  return crypto.createHash("sha256").update(`${ip}|${userAgent}`).digest("hex");
+}
+
+// POST /api/blogs/:slug/view
+// Called by the reader's browser once the article is on screen. Bots are ignored and
+// each visitor counts at most once per article per 30 minutes.
+const recordView = async (req, res) => {
+  try {
+    const userAgent = req.get("user-agent") || "";
+    if (!userAgent || BOT_PATTERN.test(userAgent)) {
+      return res.json({ success: true, counted: false });
+    }
+
+    const blog = await Blog.findOne({ slug: req.params.slug, published: true }).select("_id");
+    if (!blog) return res.status(404).json({ success: false, message: "Blog not found" });
+
+    try {
+      await BlogView.create({ blog: blog._id, visitor: visitorFingerprint(req) });
+    } catch (err) {
+      if (err.code === 11000) return res.json({ success: true, counted: false });
+      throw err;
+    }
+
+    await Blog.updateOne({ _id: blog._id }, { $inc: { views: 1 } });
+    res.json({ success: true, counted: true });
+  } catch (err) {
+    console.error("Recording a view failed:", err);
+    res.status(500).json({ success: false, message: "Unable to record view." });
   }
 };
 
@@ -165,6 +267,7 @@ module.exports = {
   getAllBlogsForAdmin,
   getBlogByIdForAdmin,
   getBlogBySlug,
+  recordView,
   createBlog,
   updateBlog,
   deleteBlog,
